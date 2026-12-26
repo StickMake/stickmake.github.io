@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "StickMake — WhatsApp Sticker Paketi Oluşturucu",
+  "short_name": "StickMake",
+  "description": "Görsellerini cihazında WhatsApp sticker paketine dönüştür.",
+  "lang": "tr-TR",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111B21",
+  "theme_color": "#111B21",
+  "categories": ["utilities", "photo"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
