@@ -12,8 +12,33 @@ const popup = document.querySelector('#downloadPopup');
 const packNameInput = document.querySelector('#packName');
 const authorInput = document.querySelector('#author');
 
+const Anim = window.StickMakeAnim;
+const MAX_STATIC_BYTES = 100000;
+const MAX_ANIMATED_BYTES = 500000;
+const ANIM_PRESETS = [
+  { maxFrames: 45, quality: 0.78 },
+  { maxFrames: 36, quality: 0.58 },
+  { maxFrames: 26, quality: 0.44 },
+  { maxFrames: 18, quality: 0.34 },
+  { maxFrames: 12, quality: 0.24 },
+  { maxFrames: 8, quality: 0.16 },
+  { maxFrames: 5, quality: 0.12 }
+];
+
 let files = [];
 const objectUrls = new Map();
+
+function isGifFile(file) {
+  return file.type === 'image/gif' || /\.gif$/i.test(file.name);
+}
+
+function isSupportedImage(file) {
+  return file.type.startsWith('image/') || /\.(gif|png|jpe?g|webp)$/i.test(file.name);
+}
+
+function yieldToUi() {
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
 
 function setFeedback(message = '', state = 'error') {
   errorBox.textContent = message;
@@ -42,9 +67,9 @@ function revokeUrl(file) {
 function addFiles(incoming) {
   setFeedback('');
   const incomingList = [...incoming];
-  const valid = incomingList.filter(file => file.type.startsWith('image/'));
+  const valid = incomingList.filter(isSupportedImage);
   if (valid.length !== incomingList.length) {
-    setFeedback('Yalnızca görsel dosyaları ekleyebilirsin.');
+    setFeedback('Yalnızca görsel veya GIF dosyaları ekleyebilirsin.');
   }
   const room = 30 - files.length;
   if (valid.length > room) {
@@ -71,11 +96,11 @@ function render() {
     dropzoneTitle.textContent = '30 görsel sınırına ulaşıldı';
     dropzoneHint.textContent = 'Yeni görsel eklemek için mevcutlardan birini kaldır';
   } else if (total > 0) {
-    dropzoneTitle.textContent = 'Daha fazla görsel ekle';
-    dropzoneHint.textContent = `${30 - total} görsel daha ekleyebilirsin`;
+    dropzoneTitle.textContent = 'Daha fazla görsel veya GIF ekle';
+    dropzoneHint.textContent = `${30 - total} dosya daha ekleyebilirsin`;
   } else {
-    dropzoneTitle.textContent = 'Görsel seç';
-    dropzoneHint.textContent = 'Galeriden seç veya sürükle • En fazla 30 görsel';
+    dropzoneTitle.textContent = 'Görsel veya GIF seç';
+    dropzoneHint.textContent = 'Galeriden seç veya sürükle • Hareketli GIF destekli • En fazla 30';
   }
 
   preview.replaceChildren();
@@ -101,7 +126,14 @@ function render() {
       render();
     };
 
-    tile.append(image, remove);
+    tile.append(image);
+    if (isGifFile(file)) {
+      const badge = document.createElement('span');
+      badge.className = 'tile-badge';
+      badge.textContent = 'GIF';
+      tile.append(badge);
+    }
+    tile.append(remove);
     preview.append(tile);
   });
 }
@@ -196,23 +228,210 @@ function canvasBlob(canvas, type, quality) {
   );
 }
 
-async function makeSticker(file) {
+async function encodeCanvasToWebpBytes(canvas, quality) {
+  const blob = await canvasBlob(canvas, 'image/webp', quality);
+  if (blob.type && blob.type !== 'image/webp') {
+    throw new Error('Tarayıcın WebP çıkartma dönüştürmeyi desteklemiyor.');
+  }
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+function drawFitted(ctx, source, srcWidth, srcHeight) {
+  ctx.clearRect(0, 0, 512, 512);
+  const scale = Math.min(512 / srcWidth, 512 / srcHeight);
+  const w = srcWidth * scale;
+  const h = srcHeight * scale;
+  ctx.drawImage(source, (512 - w) / 2, (512 - h) / 2, w, h);
+}
+
+async function decodeGifWithImageDecoder(buffer) {
+  if (typeof ImageDecoder !== 'function') return null;
+  const supported = await ImageDecoder.isTypeSupported('image/gif').catch(() => false);
+  if (!supported) return null;
+
+  const decoder = new ImageDecoder({ data: buffer.slice(0), type: 'image/gif' });
+  try {
+    await decoder.tracks.ready;
+    const track = decoder.tracks.selectedTrack;
+    const frameCount = track ? track.frameCount : 0;
+    if (frameCount <= 1) return { animated: false, frames: [] };
+
+    const frames = [];
+    let totalDuration = 0;
+    let sinceLastKept = 0;
+
+    for (let i = 0; i < frameCount; i++) {
+      const { image } = await decoder.decode({ frameIndex: i, completeFramesOnly: true });
+      try {
+        const rawMs = image.duration ? Math.round(image.duration / 1000) : 100;
+        const delay = Math.max(10, rawMs);
+
+        if (frames.length === 0) {
+          const w = image.displayWidth || image.codedWidth;
+          const h = image.displayHeight || image.codedHeight;
+          const scale = Math.min(1, 512 / Math.max(w, h));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(w * scale));
+          canvas.height = Math.max(1, Math.round(h * scale));
+          canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+          frames.push({ canvas, duration: delay });
+          totalDuration += delay;
+          sinceLastKept = 0;
+        } else {
+          if (totalDuration + delay > Anim.MAX_ANIMATED_DURATION_MS && frames.length >= 2) {
+            break;
+          }
+          sinceLastKept += delay;
+          totalDuration += delay;
+          if (sinceLastKept >= 45) {
+            const w = image.displayWidth || image.codedWidth;
+            const h = image.displayHeight || image.codedHeight;
+            const scale = Math.min(1, 512 / Math.max(w, h));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(w * scale));
+            canvas.height = Math.max(1, Math.round(h * scale));
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            frames.push({ canvas, duration: delay });
+            sinceLastKept = 0;
+          } else {
+            frames[frames.length - 1].duration += delay;
+          }
+        }
+      } finally {
+        image.close();
+      }
+    }
+
+    return { animated: frames.length >= 2, frames };
+  } finally {
+    decoder.close();
+  }
+}
+
+async function decodeAnimatedGif(file) {
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  if (!Anim.isAnimatedGif(bytes)) return null;
+
+  try {
+    const nativeDecoded = await decodeGifWithImageDecoder(buffer);
+    if (nativeDecoded) {
+      return nativeDecoded.animated ? nativeDecoded.frames : null;
+    }
+  } catch {
+    // Fall back to pure JS GIF decoder
+  }
+
+  const parsed = Anim.parseGif(bytes);
+  if (parsed.frames.length < 2) return null;
+  return parsed.frames.map(frame => ({
+    rgba: frame.rgba,
+    width: parsed.width,
+    height: parsed.height,
+    duration: frame.duration
+  }));
+}
+
+async function makeAnimatedWebpFromFrames(frames) {
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = 512;
+  outCanvas.height = 512;
+  const outCtx = outCanvas.getContext('2d');
+
+  let srcCanvas = null;
+  let srcCtx = null;
+
+  for (let p = 0; p < ANIM_PRESETS.length; p++) {
+    const preset = ANIM_PRESETS[p];
+    const sampled = Anim.sampleFrames(frames, preset.maxFrames);
+    const encodedFrames = [];
+
+    for (const frame of sampled) {
+      if (frame.canvas) {
+        drawFitted(outCtx, frame.canvas, frame.canvas.width, frame.canvas.height);
+      } else {
+        if (!srcCanvas || srcCanvas.width !== frame.width || srcCanvas.height !== frame.height) {
+          srcCanvas = document.createElement('canvas');
+          srcCanvas.width = frame.width;
+          srcCanvas.height = frame.height;
+          srcCtx = srcCanvas.getContext('2d');
+        }
+        srcCtx.putImageData(new ImageData(frame.rgba, frame.width, frame.height), 0, 0);
+        drawFitted(outCtx, srcCanvas, frame.width, frame.height);
+      }
+
+      const webpBytes = await encodeCanvasToWebpBytes(outCanvas, preset.quality);
+      const extracted = Anim.extractWebpFramePayload(webpBytes);
+      encodedFrames.push({
+        payload: extracted.payload,
+        hasAlpha: extracted.hasAlpha,
+        duration: frame.duration
+      });
+    }
+
+    const animatedWebp = Anim.muxAnimatedWebp(encodedFrames, 512, 512);
+    if (animatedWebp.length <= MAX_ANIMATED_BYTES) {
+      return animatedWebp;
+    }
+
+    if (animatedWebp.length > MAX_ANIMATED_BYTES * 1.8 && p + 2 < ANIM_PRESETS.length) {
+      p++;
+    }
+  }
+
+  throw new Error('Bir GIF 500 KB sınırına küçültülemedi. Daha kısa bir GIF dene.');
+}
+
+async function makeStaticSticker(file, asAnimated) {
   const bitmap = await createImageBitmap(file);
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, 512, 512);
-  const scale = Math.min(512 / bitmap.width, 512 / bitmap.height);
-  const w = bitmap.width * scale;
-  const h = bitmap.height * scale;
-  ctx.drawImage(bitmap, (512 - w) / 2, (512 - h) / 2, w, h);
+  drawFitted(ctx, bitmap, bitmap.width, bitmap.height);
   bitmap.close();
+
+  if (asAnimated) {
+    for (const quality of [0.85, 0.72, 0.58, 0.45, 0.32]) {
+      const webpBytes = await encodeCanvasToWebpBytes(canvas, quality);
+      const extracted = Anim.extractWebpFramePayload(webpBytes);
+      const animatedWebp = Anim.muxAnimatedWebp(
+        [
+          { payload: extracted.payload, hasAlpha: extracted.hasAlpha, duration: 500 },
+          { payload: extracted.payload, hasAlpha: extracted.hasAlpha, duration: 500 }
+        ],
+        512,
+        512
+      );
+      if (animatedWebp.length <= MAX_ANIMATED_BYTES) return animatedWebp;
+    }
+    throw new Error('Bir görsel 500 KB sınırına küçültülemedi.');
+  }
+
   for (const quality of [0.9, 0.78, 0.65, 0.5]) {
-    const blob = await canvasBlob(canvas, 'image/webp', quality);
-    if (blob.size <= 100000) return new Uint8Array(await blob.arrayBuffer());
+    const webpBytes = await encodeCanvasToWebpBytes(canvas, quality);
+    if (webpBytes.length <= MAX_STATIC_BYTES) return webpBytes;
   }
   throw new Error('Bir görsel 100 KB sınırına küçültülemedi.');
+}
+
+async function detectAnimatedPack(fileList) {
+  for (const file of fileList) {
+    if (!isGifFile(file)) continue;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (Anim.isAnimatedGif(bytes)) return true;
+  }
+  return false;
+}
+
+async function makeSticker(file, packIsAnimated) {
+  if (isGifFile(file)) {
+    const frames = await decodeAnimatedGif(file);
+    if (frames && frames.length >= 2) {
+      return makeAnimatedWebpFromFrames(frames);
+    }
+  }
+  return makeStaticSticker(file, packIsAnimated);
 }
 
 function trayIcon() {
@@ -256,11 +475,19 @@ document.addEventListener('keydown', event => {
 create.onclick = async () => {
   create.disabled = true;
   setFeedback(`Paket hazırlanıyor… (0/${files.length})`, 'status');
+  await yieldToUi();
+
   try {
+    const packIsAnimated = await detectAnimatedPack(files);
     const entries = [];
     for (let i = 0; i < files.length; i++) {
-      setFeedback(`Paket hazırlanıyor… (${i + 1}/${files.length})`, 'status');
-      entries.push({ name: `${String(i + 1).padStart(2, '0')}_${i + 1}.webp`, data: await makeSticker(files[i]) });
+      const label = isGifFile(files[i]) ? 'GIF dönüştürülüyor' : 'Paket hazırlanıyor';
+      setFeedback(`${label}… (${i + 1}/${files.length})`, 'status');
+      await yieldToUi();
+      entries.push({
+        name: `${String(i + 1).padStart(2, '0')}_${i + 1}.webp`,
+        data: await makeSticker(files[i], packIsAnimated)
+      });
     }
     const tray = await trayIcon();
     entries.push({ name: 'tray.png', data: new Uint8Array(await tray.arrayBuffer()) });

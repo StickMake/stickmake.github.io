@@ -1,8 +1,9 @@
-const CACHE_NAME = 'stickmake-shell-v2';
+const CACHE_NAME = 'stickmake-shell-v3';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
+  './animated-webp.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon.svg',

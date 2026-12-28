@@ -336,6 +336,22 @@ h2 {
   object-fit: cover;
 }
 
+.tile-badge {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(17, 27, 33, 0.86);
+  border: 1px solid rgba(37, 211, 102, 0.4);
+  color: var(--green);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
 .remove {
   position: absolute;
   right: 5px;
