@@ -2,10 +2,11 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111B21">
   <meta name="description" content="Fotoğraflarını seç, WhatsApp sticker paketine dönüştür. Her şey cihazında işlenir.">
   <meta name="application-name" content="StickMake">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="StickMake">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,39 +17,81 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="#" aria-label="StickMake ana sayfa"><span class="brand-mark">✳</span> stick<span>make</span></a></header>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="StickMake ana sayfa">
+      <span class="brand-mark" aria-hidden="true">✳</span>
+      <span>stick<span class="brand-muted">make</span></span>
+    </a>
+  </header>
+
   <main>
     <section class="hero">
       <p class="intro">Sticker paketi oluştur</p>
     </section>
 
     <section class="builder" aria-label="Sticker paketi oluşturucu">
-      <div class="section-heading"><div><h2>Paket bilgileri</h2></div></div>
-      <div class="fields">
-        <label>Paket adı<input id="packName" maxlength="32" value="" placeholder="Örn. Kediler"></label>
-        <label>Oluşturan<input id="author" maxlength="32" value="" placeholder="Adın"></label>
+      <div class="section-heading">
+        <div><h2>Paket bilgileri</h2></div>
       </div>
-      <div class="section-heading media-heading"><div><h2>Görseller</h2></div><span class="count" id="count">0 / 30</span></div>
+
+      <div class="fields">
+        <label for="packName">
+          Paket adı
+          <input id="packName" type="text" maxlength="32" value="" placeholder="Örn. Kediler" autocomplete="off" autocapitalize="sentences" enterkeyhint="next">
+        </label>
+        <label for="author">
+          Oluşturan
+          <input id="author" type="text" maxlength="32" value="" placeholder="Adın" autocomplete="name" autocapitalize="words" enterkeyhint="done">
+        </label>
+      </div>
+
+      <div class="section-heading media-heading">
+        <div><h2>Görseller</h2></div>
+        <div class="media-meta">
+          <button id="clearAll" class="clear-all" type="button" hidden>Temizle</button>
+          <span class="count" id="count">0 / 30</span>
+        </div>
+      </div>
+
       <input id="fileInput" type="file" accept="image/*" multiple hidden>
       <button id="dropzone" class="dropzone" type="button">
-        <span class="upload-icon">↥</span><strong>Görsel seç veya sürükle</strong><small>En fazla 30 görsel</small>
+        <span class="upload-icon" aria-hidden="true">↥</span>
+        <span class="dropzone-text">
+          <strong id="dropzoneTitle">Görsel seç</strong>
+          <small id="dropzoneHint">Galeriden seç veya sürükle • En fazla 30 görsel</small>
+        </span>
       </button>
+
       <div id="preview" class="preview" aria-live="polite"></div>
-      <div class="actions"><button id="create" class="create" disabled><span>Paketi indir</span><span>↗</span></button></div>
+
       <p id="error" class="error" role="alert"></p>
+
+      <div class="actions">
+        <button id="create" class="create" type="button" disabled>
+          <span id="createLabel">Paketi indir</span>
+          <span aria-hidden="true">↗</span>
+        </button>
+      </div>
     </section>
 
     <footer><span>✳ StickMake</span></footer>
   </main>
+
   <div id="downloadPopup" class="popup-backdrop" hidden>
     <section class="popup" role="dialog" aria-modal="true" aria-labelledby="popupTitle">
-      <button id="closePopup" class="popup-close" aria-label="Kapat">×</button>
-      <div class="success-icon">✓</div><h2 id="popupTitle">Paket indirildi</h2>
+      <div class="popup-handle" aria-hidden="true"></div>
+      <button id="closePopup" class="popup-close" type="button" aria-label="Kapat">×</button>
+      <div class="success-icon" aria-hidden="true">✓</div>
+      <h2 id="popupTitle">Paket indirildi</h2>
       <p><strong id="downloadedName">sticker-paketi.wasticker</strong> dosyasını WhatsApp’a aktarmak için Sticker Maker ile aç.</p>
-      <a id="storeLink" class="store-button" target="_blank" rel="noopener"><span>Sticker Maker indir</span><span>↗</span></a>
+      <a id="storeLink" class="store-button" target="_blank" rel="noopener">
+        <span>Sticker Maker indir</span>
+        <span aria-hidden="true">↗</span>
+      </a>
       <p id="storeHint" class="store-hint"></p>
     </section>
   </div>
+
   <script src="app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
