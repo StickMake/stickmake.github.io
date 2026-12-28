@@ -236,12 +236,12 @@ async function encodeCanvasToWebpBytes(canvas, quality) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-function drawFitted(ctx, source, srcWidth, srcHeight) {
-  ctx.clearRect(0, 0, 512, 512);
-  const scale = Math.min(512 / srcWidth, 512 / srcHeight);
+function drawFitted(ctx, source, srcWidth, srcHeight, size = 512) {
+  ctx.clearRect(0, 0, size, size);
+  const scale = Math.min(size / srcWidth, size / srcHeight);
   const w = srcWidth * scale;
   const h = srcHeight * scale;
-  ctx.drawImage(source, (512 - w) / 2, (512 - h) / 2, w, h);
+  ctx.drawImage(source, (size - w) / 2, (size - h) / 2, w, h);
 }
 
 async function decodeGifWithImageDecoder(buffer) {
@@ -434,20 +434,20 @@ async function makeSticker(file, packIsAnimated) {
   return makeStaticSticker(file, packIsAnimated);
 }
 
-function trayIcon() {
+async function trayIcon(file) {
   const canvas = document.createElement('canvas');
   canvas.width = 96;
   canvas.height = 96;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#25D366';
-  ctx.beginPath();
-  ctx.roundRect(0, 0, 96, 96, 20);
-  ctx.fill();
-  ctx.fillStyle = '#111B21';
-  ctx.font = '54px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('✳', 48, 51);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  const bitmap = await createImageBitmap(file);
+  try {
+    drawFitted(ctx, bitmap, bitmap.width, bitmap.height, 96);
+  } finally {
+    bitmap.close();
+  }
   return canvasBlob(canvas, 'image/png');
 }
 
@@ -489,7 +489,8 @@ create.onclick = async () => {
         data: await makeSticker(files[i], packIsAnimated)
       });
     }
-    const tray = await trayIcon();
+    const randomFile = files[Math.floor(Math.random() * files.length)];
+    const tray = await trayIcon(randomFile);
     entries.push({ name: 'tray.png', data: new Uint8Array(await tray.arrayBuffer()) });
     const packName = packNameInput.value.trim() || 'Sticker Paketi';
     const author = authorInput.value.trim() || 'Ben';
